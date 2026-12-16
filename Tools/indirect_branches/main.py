@@ -61,7 +61,7 @@ def extract_sass_functions(stream):
                 functions[current_function].append(instr.group(1))
 
 def count_indirect_branches(input_file):
-    cmd = ["cuobjdump", "-sass", "-arch", "sm_80", input_file]
+    cmd = [os.path.join(os.environ.get("CUDA_PATH", "/usr/local/cuda"), "bin/cuobjdump"), "-sass", "-arch", "sm_" + os.environ.get("SM_VERSION", "80"), input_file]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
     stats = {

@@ -1,3 +1,6 @@
 patcher
 cudep.so
 dump_nvinfo
+*.so
+patcher
+out_cuwx.log
