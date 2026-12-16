@@ -205,6 +205,9 @@ CUresult handle_cuLaunchKernel(CUfunction f, unsigned int gridDimX, unsigned int
     LOG("Launching kernel (driver APIs)\n");
 
     cuLaunchHostFunc(hStream, runtime_kernel_launch_callback, (void *)true);
+#ifdef LOADTIME_EVAL
+    cuLaunchHostFunc(hStream, evaluation_load_time_finish, NULL);
+#endif
     CUresult ret = real_cuLaunchKernel(f, gridDimX, gridDimY, gridDimZ, blockDimX, blockDimY, blockDimZ, sharedMemBytes, hStream, kernelParams, extra);
     cuLaunchHostFunc(hStream, runtime_kernel_launch_callback, (void *)false);
     return ret;
