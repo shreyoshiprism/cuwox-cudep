@@ -60,6 +60,33 @@ void allocation_callback(Allocation * allocations, size_t n) {
     }
 }
 
+#define FATBIN_TEXT_MAGIC_RAW     0xBA55ED50u  /* raw .fatbin file / section contents */
+#define FATBIN_WRAPPER_MAGIC      0x466243b1u  /* __fatBinC_Wrapper_t */
+
+/* Driver-API module images may be a cubin (ELF), a raw fatbin or a
+ * __fatBinC_Wrapper_t. The original artifact only handled the ELF case;
+ * fatbins (what `nvcc -fatbin` and the CUDA samples produce) were loaded
+ * uninstrumented. Returns an instrumented copy (caller frees with delete[])
+ * or NULL if the image is not handled here. */
+static const void *instrument_fatbin_image(const void *image, const Allocation *kernel_alloc) {
+    uint32_t magic = *(const uint32_t *)image;
+    __fatBinC_Wrapper_t wrapper;
+    if (magic == FATBIN_WRAPPER_MAGIC) {
+        memcpy(&wrapper, image, sizeof(wrapper));
+    } else if (magic == FATBIN_TEXT_MAGIC_RAW) {
+        wrapper.magic = FATBIN_WRAPPER_MAGIC;
+        wrapper.version = 1;
+        wrapper.data = (const unsigned long long *)image;
+        wrapper.filename_or_fatbins = NULL;
+    } else {
+        return NULL;
+    }
+    FatBinaryParser parser(&wrapper);
+    parser.instrument(kernel_alloc);   // replaces wrapper.data with a new buffer
+    LOG_VERBOSE("Driver API: instrumented fatbin module image\n");
+    return (const void *)wrapper.data;
+}
+
 CUresult handle_cuModuleLoad(CUmodule *module, const char *fname) {
     const Allocation* kernel_alloc = get_kernel_code_allocation();
 
@@ -99,8 +126,10 @@ CUresult handle_cuModuleLoadData(CUmodule *module, const void* image) {
 
     if (kernel_alloc) {
 
-        // For the moment, this only works with CUBIN files.
-        // If a FATBIN is provided, it will not work.
+        const void *fat = instrument_fatbin_image(image, kernel_alloc);
+        if (fat) {
+            return real_cuModuleLoadData(module, fat);
+        }
 
         try {
             cuELF *elf = new cuELF((const uint8_t *)image);
@@ -137,8 +166,10 @@ CUresult handle_cuModuleLoadDataEx(CUmodule *module, const void *image, unsigned
 
     if (kernel_alloc) {
 
-        // For the moment, this only works with CUBIN files.
-        // If a FATBIN is provided, it will not work.
+        const void *fat = instrument_fatbin_image(image, kernel_alloc);
+        if (fat) {
+            return real_cuModuleLoadDataEx(module, fat, numOptions, options, optionValues);
+        }
 
         try {
             cuELF *elf = new cuELF((const uint8_t *)image);

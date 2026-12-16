@@ -60,12 +60,20 @@ void FatBinaryParser::instrument(const Allocation *code_allocation) {
 
     LOG("Instrumenting fat binary sections with code allocation: %p\n", code_allocation->base);
 
-    int computeCapabilityMajor, computeCapabilityMinor, device_id;
-    cudaGetDevice(&device_id);
-    LOG_VERBOSE("\tCurrent CUDA device ID: %d\n", device_id);
-    cudaDeviceGetAttribute(&computeCapabilityMajor, cudaDevAttrComputeCapabilityMajor, device_id);
+    // Use the driver API here: this path also runs for pure Driver-API
+    // programs (cuModuleLoadData with a fatbin), where touching the runtime
+    // would silently create a second (primary) context.
+    int computeCapabilityMajor = 0, computeCapabilityMinor = 0;
+    CUdevice device_id = 0;
+    if (cuCtxGetDevice(&device_id) != CUDA_SUCCESS) {
+        int rt_dev = 0;
+        cudaGetDevice(&rt_dev);
+        device_id = rt_dev;
+    }
+    LOG_VERBOSE("\tCurrent CUDA device ID: %d\n", (int)device_id);
+    cuDeviceGetAttribute(&computeCapabilityMajor, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, device_id);
     LOG_VERBOSE("\tCurrent device compute capability major: %d\n", computeCapabilityMajor);
-    cudaDeviceGetAttribute(&computeCapabilityMinor, cudaDevAttrComputeCapabilityMinor, device_id);
+    cuDeviceGetAttribute(&computeCapabilityMinor, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR, device_id);
     LOG_VERBOSE("\tCurrent device compute capability minor: %d\n", computeCapabilityMinor);
 
     // We support compute capability 8.0 and above, which corresponds to Ampere architecture and above.
