@@ -62,7 +62,7 @@ FINAL_FLAGS = $(CFLAGS) $(LINK_FLAGS) $(WARNING_CFLAGS:%=-W%) $(INCLUDE_PATHS:%=
 all: cudep.so
 
 cudep.so: $(SOURCE_FILES) $(INCLUDE_PATHS)
-	g++ -shared -fPIC $(FINAL_FLAGS) -o $@ $(STATIC_LIBRARIES) $(SOURCE_FILES) -lzstd
+	g++ -shared -fPIC $(FINAL_FLAGS) -o $@ $(STATIC_LIBRARIES) $(SOURCE_FILES) -lzstd -L$(CUDA_PATH)/lib64/stubs -lcuda
 
 patcher: $(TOOL_SRC_FILES) $(INCLUDE_PATHS) src/cuELF/executables/main.cpp
 	g++ -o $@ $(FINAL_FLAGS) $(TOOL_SRC_FILES) $(STATIC_LIBRARIES) src/cuELF/executables/main.cpp
