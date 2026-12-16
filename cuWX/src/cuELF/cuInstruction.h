@@ -85,7 +85,7 @@ namespace cuInstruction {
                 uint8_t YIELD = 0b0,
                 uint8_t WRITE_MASK = 0b111,
                 uint8_t READ_MASK = 0b111,
-                uint8_t WAIT_MASK = 0b000011,
+                uint8_t WAIT_MASK = 0b111111, // wait on ALL scoreboards: ptxas may assign the pending LDL of the return address to any of SB0-SB5 (SB2 seen on sm_120)
                 uint8_t REUSE = 0b0000
             );
     };

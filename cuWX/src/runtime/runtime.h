@@ -19,3 +19,6 @@ CUresult handle_cuModuleLoadFatBinary ( CUmodule* module, const void* fatCubin )
 /* Handle runtime API calls */
 cudaError_t handle_cudaLaunchKernel ( const void* func, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream );
 void * handle___cudaRegisterFatBinary(__fatBinC_Wrapper_t * handle);
+#if CUDART_VERSION >= 13000
+cudaError_t handle___cudaLaunchKernel(cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void **args, size_t sharedMem, cudaStream_t stream, bool per_thread_stream);
+#endif

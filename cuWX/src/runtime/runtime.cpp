@@ -179,34 +179,57 @@ CUresult handle_cuLaunchKernel(CUfunction f, unsigned int gridDimX, unsigned int
     return ret;
 }
 
-cudaError_t handle_cudaLaunchKernel(const void *func, dim3 gridDim, dim3 blockDim, void **args, size_t sharedMem, cudaStream_t stream) {
-    LOG("Launching kernel (runtime APIs)\n");
-
-    // Force cuda to load the module in GPU memory by querying
-    // function attributes so that we can set the read-only bit.
-    // TODO: check for the module inside the opaque structure
+/* Make sure the module holding `func` is resident on the GPU (CUDA lazy
+ * loading defers this until first use), so that the code pages exist and
+ * can be remapped read-only before the kernel starts executing. */
+static void ensure_module_loaded(const void *func) {
     if (module_loaded == NULL) {
         module_loaded = new std::unordered_set<uint64_t>();
     }
-
-    if(!module_loaded->contains((uint64_t)func)) {
+    if (!module_loaded->contains((uint64_t)func)) {
         LOG_VERBOSE("Loading module for function: %p\n", func);
         cudaFuncAttributes attr;
         cudaFuncGetAttributes(&attr, func);
         module_loaded->emplace((uint64_t)func);
     }
+}
 
+/* Enqueue "set code pages RO" before the kernel and "restore RW" after it,
+ * in stream order, around the real launch call. */
+template <typename LaunchFn>
+static cudaError_t launch_with_ro_code(cudaStream_t stream, LaunchFn real_launch) {
     cudaLaunchHostFunc(stream, runtime_kernel_launch_callback, (void *)true);
 
 #ifdef LOADTIME_EVAL
     cudaLaunchHostFunc(stream, evaluation_load_time_finish, NULL);
 #endif
 
-    cudaError_t ret = real_cudaLaunchKernel(func, gridDim, blockDim, args, sharedMem, stream);
+    cudaError_t ret = real_launch();
 
     cudaLaunchHostFunc(stream, runtime_kernel_launch_callback, (void *)false);
     return ret;
 }
+
+cudaError_t handle_cudaLaunchKernel(const void *func, dim3 gridDim, dim3 blockDim, void **args, size_t sharedMem, cudaStream_t stream) {
+    LOG("Launching kernel (runtime APIs)\n");
+    ensure_module_loaded(func);
+    return launch_with_ro_code(stream, [&]() {
+        return real_cudaLaunchKernel(func, gridDim, blockDim, args, sharedMem, stream);
+    });
+}
+
+#if CUDART_VERSION >= 13000
+cudaError_t handle___cudaLaunchKernel(cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void **args, size_t sharedMem, cudaStream_t stream, bool per_thread_stream) {
+    LOG("Launching kernel (CUDA 13 runtime stub, %s)\n", per_thread_stream ? "ptsz" : "legacy stream");
+    // cudaKernel_t is accepted wherever the runtime expects an entry-function pointer.
+    ensure_module_loaded((const void *)kernel);
+    return launch_with_ro_code(stream, [&]() {
+        return per_thread_stream
+            ? real___cudaLaunchKernel_ptsz(kernel, gridDim, blockDim, args, sharedMem, stream)
+            : real___cudaLaunchKernel(kernel, gridDim, blockDim, args, sharedMem, stream);
+    });
+}
+#endif
 
 void *handle___cudaRegisterFatBinary(__fatBinC_Wrapper_t *handle) {
     LOG("Registering fat binary\n");

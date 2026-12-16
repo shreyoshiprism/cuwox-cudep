@@ -103,6 +103,32 @@ cudaError_t real_cudaLaunchKernel ( const void* func, dim3 gridDim, dim3 blockDi
 
 
 
+#if CUDART_VERSION >= 13000
+typedef cudaError_t (*cuda13_launch_fn)(cudaKernel_t, dim3, dim3, void**, size_t, cudaStream_t);
+
+cudaError_t __cudaLaunchKernel ( cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream ) {
+    return handle___cudaLaunchKernel(kernel, gridDim, blockDim, args, sharedMem, stream, false);
+}
+
+cudaError_t real___cudaLaunchKernel ( cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream ) {
+    static cuda13_launch_fn fn = NULL;
+    if (!fn) fn = (cuda13_launch_fn)dlsym(RTLD_NEXT, "__cudaLaunchKernel");
+    return fn(kernel, gridDim, blockDim, args, sharedMem, stream);
+}
+
+cudaError_t __cudaLaunchKernel_ptsz ( cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream ) {
+    return handle___cudaLaunchKernel(kernel, gridDim, blockDim, args, sharedMem, stream, true);
+}
+
+cudaError_t real___cudaLaunchKernel_ptsz ( cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream ) {
+    static cuda13_launch_fn fn = NULL;
+    if (!fn) fn = (cuda13_launch_fn)dlsym(RTLD_NEXT, "__cudaLaunchKernel_ptsz");
+    return fn(kernel, gridDim, blockDim, args, sharedMem, stream);
+}
+#endif
+
+
+
 void * __cudaRegisterFatBinary(__fatBinC_Wrapper_t * handle) {
     return handle___cudaRegisterFatBinary(handle);
 }

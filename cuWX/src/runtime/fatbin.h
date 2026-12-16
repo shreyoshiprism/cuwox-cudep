@@ -50,12 +50,14 @@ typedef struct __attribute__((__packed__)) fat_elf_item {
 #define FATBIN_FLAG_64BIT     0x0000000000000001LL
 #define FATBIN_FLAG_DEBUG     0x0000000000000002LL
 #define FATBIN_FLAG_LINUX     0x0000000000000010LL
-#define FATBIN_FLAG_COMPRESS  0x0000000000002000LL
+#define FATBIN_FLAG_COMPRESS  0x0000000000002000LL   // LZ4-like scheme used by CUDA <= 12
+#define FATBIN_FLAG_COMPRESS_ZSTD 0x0000000000008000LL // CUDA 13: payload is a standard zstd frame
 
 static int flag_to_str(char** str, uint64_t flag);
 static void dump_fatbin_header(fat_elf_item_t *header);
 
 int decompress_fatbin(fat_elf_item_t **item);
+int decompress_fatbin_zstd(fat_elf_item_t **item);
 int compile_ptx_to_cubin(fat_elf_item_t **item, uint32_t computeCapabilityMajor, uint32_t computeCapabilityMinor);
 
 char *get_fatbin_compile_options(fat_elf_item_t *item, size_t *options_size);

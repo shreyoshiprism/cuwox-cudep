@@ -21,6 +21,16 @@ void * real__cudaRegisterFatBinary(__fatBinC_Wrapper_t * handle);
 cudaError_t cudaLaunchKernel ( const void* func, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream );
 cudaError_t real_cudaLaunchKernel ( const void* func, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream );
 
+#if CUDART_VERSION >= 13000
+/* CUDA 13: triple-chevron launches no longer go through cudaLaunchKernel.
+ * The compiler-generated stub calls __cudaGetKernel() once and then
+ * __cudaLaunchKernel / __cudaLaunchKernel_ptsz with an opaque cudaKernel_t. */
+cudaError_t __cudaLaunchKernel ( cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream );
+cudaError_t real___cudaLaunchKernel ( cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream );
+cudaError_t __cudaLaunchKernel_ptsz ( cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream );
+cudaError_t real___cudaLaunchKernel_ptsz ( cudaKernel_t kernel, dim3 gridDim, dim3 blockDim, void** args, size_t sharedMem, cudaStream_t stream );
+#endif
+
 
 /* Handle driver API calls */
 

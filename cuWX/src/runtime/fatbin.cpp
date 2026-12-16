@@ -5,6 +5,7 @@
 #include <tuple>
 #include <hexdump.h>
 #include <nvPTXCompiler.h>
+#include <zstd.h>
 
 FatBinaryParser::FatBinaryParser(__fatBinC_Wrapper_t *handle): handle(handle) {
     parse();
@@ -120,6 +121,15 @@ void FatBinaryParser::instrument(const Allocation *code_allocation) {
                 }
             }
             
+            if(is_supported && (item->flags & FATBIN_FLAG_COMPRESS_ZSTD)) {
+                LOG_VERBOSE("   Item is zstd-compressed (CUDA 13 format, compressed size: %u, uncompressed size: %llu)\n",
+                            item->compressed_size, item->uncompressed_size);
+                if (decompress_fatbin_zstd(&item) < 0) {
+                    LOG_ERROR("Failed to zstd-decompress fatbin item\n");
+                    is_supported = false;
+                }
+            }
+
             if (is_supported) {
                 switch (item->type) {
                     case FAT_BIN_ITEM_TYPE_CUBIN:
@@ -302,6 +312,34 @@ int decompress_fatbin(fat_elf_item_t **pitem) {
         *pitem = (fat_elf_item_t *)decompressed_data;
         return 0;
     }
+}
+
+/* CUDA 13 fatbins mark compressed items with flag 0x8000 and store a plain
+ * zstd frame of `compressed_size` bytes right after the item header.
+ * Produce an equivalent uncompressed item (header copied, flags cleared,
+ * payload padded to 8 bytes like nvcc does for uncompressed items). */
+int decompress_fatbin_zstd(fat_elf_item_t **pitem) {
+    fat_elf_item_t *item = *pitem;
+    const uint8_t *src = (const uint8_t *)item + item->header_size;
+    size_t out_size = item->uncompressed_size;
+    size_t padded = (out_size + 7) & ~(size_t)7;
+
+    uint8_t *buf = new uint8_t[item->header_size + padded]();
+    memcpy(buf, item, item->header_size);
+    size_t got = ZSTD_decompress(buf + item->header_size, out_size, src, item->compressed_size);
+    if (ZSTD_isError(got) || got != out_size) {
+        LOG_ERROR("zstd decompression failed: %s (got %zu, expected %zu)\n",
+                  ZSTD_isError(got) ? ZSTD_getErrorName(got) : "size mismatch", got, out_size);
+        delete[] buf;
+        return -1;
+    }
+    fat_elf_item_t *out = (fat_elf_item_t *)buf;
+    out->flags &= ~(uint64_t)FATBIN_FLAG_COMPRESS_ZSTD;
+    out->compressed_size = 0;
+    out->uncompressed_size = 0;
+    out->size = padded;
+    *pitem = out;
+    return 0;
 }
 
 #define NVPTXCOMPILER_SAFE_CALL(x)                                       \
